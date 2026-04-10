@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orca Explorer - Maps Interactives</title>
+  
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Leaflet Maps CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  
+  <style>
+    body { margin: 0; background-color: #111111; color: white; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #111111; }
+    ::-webkit-scrollbar-thumb { background: #333333; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #555555; }
+    
+    input, textarea, select { outline: none; transition: border-color 0.2s; }
+    input:focus, textarea:focus, select:focus { border-color: #FBBF24; }
+
+    /* Override Leaflet UI to fit the Dark Theme */
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #1A1A1A !important; color: #FFF !important; border: 1px solid #333; }
+    .leaflet-popup-content { margin: 12px 14px; font-family: inherit; }
+    .leaflet-container { background: #111111; font-family: inherit; }
+    .leaflet-control-zoom a { background-color: #222 !important; color: #FFF !important; border-bottom: 1px solid #333 !important; }
+    .leaflet-control-zoom a:hover { background-color: #333 !important; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    // --- Icons ---
+    const IconSearch = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>;
+    const IconBookOpen = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>;
+    const IconCheckCircle = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>;
+    const IconUser = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+    const IconUpload = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>;
+    const IconLoader2 = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>;
+    const IconSparkles = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>;
+    const IconMapPin = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>;
+    const IconCloud = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>;
+    const IconCalendar = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>;
+    const IconEdit = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>;
+    const IconX = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>;
+    const IconEye = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>;
+
+    // --- Interactive Maps Components (Real Leaflet Maps) ---
+
+    // Map for the Details Tracking Modal (Linked points over time)
+    function InteractiveTrackingMap({ history, activeLocationIdx, onMarkerSelected }) {
+      const mapRef = useRef(null);
+      const mapInstanceRef = useRef(null);
+      const markersRef = useRef({}); // Store marker references
+
+      const locationsCoords = {
+        "Observations actuelles": [-42.76, -65.03],
+        "Punta Norte": [-42.0621, -63.7997],
+        "Golfo San José": [-42.4275, -64.2025],
+        "Punta Pardelas": [-42.6105, -64.2703]
+      };
+
+      useEffect(() => {
+        if (!mapRef.current) return;
+        
+        const map = L.map(mapRef.current, { zoomControl: true }).setView([-42.6, -64.3], 8);
+        mapInstanceRef.current = map;
+        
+        // CartoDB Dark Matter tile layer for beautiful dark mode
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; CartoDB',
+          subdomains: 'abcd',
+          maxZoom: 19
+        }).addTo(map);
+
+        const latlngs = [];
+
+        // Build markers
+        history.forEach((loc, idx) => {
+           const coord = locationsCoords[loc.location] || [-42.5, -64.0];
+           latlngs.push(coord);
+
+           const marker = L.circleMarker(coord, {
+             radius: loc.status === 'active' ? 10 : 7,
+             fillColor: loc.status === 'active' ? '#FFFFFF' : '#FBBF24',
+             color: loc.status === 'active' ? '#FBBF24' : '#111111',
+             weight: 3,
+             opacity: 1,
+             fillOpacity: 1
+           }).addTo(map);
+
+           // Bind interactive tooltip
+           marker.bindPopup(`
+             <div style="font-size: 13px;">
+                <b style="color:#FBBF24;">${loc.date}</b><br/>
+                <span style="font-weight: bold">${loc.location}</span><br/>
+                ${loc.observer ? 'Observé par: ' + loc.observer + '<br/>' : ''}
+                <i>${loc.photos} ${loc.photos.includes("photo") ? "" : "photos"}</i>
+             </div>
+           `);
+           
+           // Make markers interactive and linked to state
+           marker.on('click', () => {
+             if (onMarkerSelected) onMarkerSelected(idx);
+           });
+
+           markersRef.current[idx] = marker;
+        });
+
+        // Draw animated/dashed line path (requires basic leaflet dashArray)
+        const polyline = L.polyline(latlngs, {
+           color: '#FBBF24', 
+           weight: 2, 
+           dashArray: '5, 8',
+           opacity: 0.8
+        }).addTo(map);
+        
+        // IMPORTANT FIX: Leaflet requires resizing after modal animation finishes
+        setTimeout(() => {
+           map.invalidateSize();
+           map.fitBounds(polyline.getBounds(), { padding: [50, 50] });
+        }, 400); // 400ms is just enough for standard Modal intro animation
+
+        return () => { 
+          map.remove(); 
+          mapInstanceRef.current = null; 
+        };
+      }, [history]); // We only rebuild completely if history changes
+
+      // Handle dynamically flying to selected points and opening their popup
+      useEffect(() => {
+        if (!mapInstanceRef.current) return;
+        
+        if (activeLocationIdx === null) {
+          mapInstanceRef.current.closePopup();
+          return;
+        }
+
+        const loc = history[activeLocationIdx];
+        const coord = locationsCoords[loc.location] || [-42.5, -64.0];
+        
+        mapInstanceRef.current.flyTo(coord, 10, { duration: 1.5 });
+        
+        // Open popup slightly after flight starts
+        setTimeout(() => {
+          if (markersRef.current[activeLocationIdx]) {
+            markersRef.current[activeLocationIdx].openPopup();
+          }
+        }, 800);
+      }, [activeLocationIdx, history]);
+
+      return <div ref={mapRef} style={{height: '100%', width: '100%', zIndex: 1}}></div>;
+    }
+
+    // Map for the Input Sector (Select Location)
+    function InputLocationMap({ defaultPos }) {
+      const mapRef = useRef(null);
+
+      useEffect(() => {
+        if (!mapRef.current) return;
+        const map = L.map(mapRef.current, { zoomControl: false }).setView(defaultPos, 10);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {}).addTo(map);
+        L.circleMarker(defaultPos, { radius: 8, fillColor: '#FBBF24', color: '#111111', weight: 2, fillOpacity:1 }).addTo(map);
+        return () => { map.remove(); };
+      }, [defaultPos]);
+
+      return <div ref={mapRef} style={{height: '100%', width: '100%', pointerEvents: 'auto'}}></div>;
+    }
+
+
+    // --- Main UI Components --- //
+
+    function OrcaExplorerLayout() {
+      const [step, setStep] = useState('upload'); 
+      const [previewUrl, setPreviewUrl] = useState(null);
+
+      const handleImageSelect = (fileUrl) => {
+        setPreviewUrl(fileUrl);
+        setStep('loading');
+        setTimeout(() => setStep('details'), 2500);
+      };
+
+      return (
+        <div className="flex h-screen bg-[#111111] text-white overflow-hidden">
+          <aside className="w-64 border-r border-[#222222] flex flex-col p-6 z-20 bg-[#111111] relative shadow-lg">
+            <div className="flex items-center gap-3 mb-10">
+              <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
+                <div className="w-4 h-4 bg-[#111111] rounded-sm transform rotate-45"></div>
+              </div>
+              <span className="font-bold text-lg tracking-wide uppercase text-white">Orca Explorer</span>
+            </div>
+            
+            <button className="w-full bg-white text-black font-bold py-3 px-4 rounded-full mb-8 hover:bg-gray-200 transition-colors shadow-lg">
+              NEW SIGHTING
+            </button>
+
+            <nav className="flex flex-col gap-4 text-sm font-medium text-gray-400">
+              <a href="#" className="flex items-center gap-3 hover:text-white px-2 py-2 transition-colors"><IconSearch /> Explore</a>
+              <a href="#" className="flex items-center gap-3 hover:text-white px-2 py-2 transition-colors"><IconBookOpen /> Catalog</a>
+              <a href="#" className="flex items-center gap-3 hover:text-white px-2 py-2 transition-colors"><IconCheckCircle /> Validation center</a>
+              <a href="#" className="flex items-center gap-3 hover:text-white px-2 py-2 transition-colors"><IconUser /> My profile</a>
+            </nav>
+            
+            {step === 'details' && (
+              <div className="mt-auto">
+                 <button onClick={() => setStep('upload')} className="text-xs text-gray-500 hover:text-white transition underline">← Recommencer</button>
+              </div>
+            )}
+          </aside>
+
+          <main className="flex-1 overflow-y-auto overflow-x-hidden relative bg-[#111111]">
+            <div className="p-10 max-w-7xl mx-auto">
+              {step === 'upload' && <UploadScreen onUpload={handleImageSelect} />}
+              {step === 'loading' && <LoadingScreen image={previewUrl} />}
+              {step === 'details' && <DetailsScreen image={previewUrl} />}
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    function UploadScreen({ onUpload }) {
+      const fileInputRef = useRef(null);
+      const handleChange = (e) => {
+        const file = e.target.files[0];
+        if (file) onUpload(URL.createObjectURL(file));
+      };
+
+      return (
+        <div className="flex items-center justify-center h-full pt-20 animate-in fade-in zoom-in-95 duration-500">
+          <div 
+            className="w-full max-w-2xl aspect-[16/9] bg-[#1A1A1A] rounded-[32px] border-2 border-dashed border-[#333333] hover:border-[#FBBF24] transition-colors overflow-hidden flex flex-col items-center justify-center cursor-pointer group"
+            onClick={() => fileInputRef.current.click()}
+          >
+            <div className="w-20 h-20 bg-[#222222] rounded-full flex items-center justify-center mx-auto mb-6 group-hover:bg-[#FBBF24] group-hover:text-black transition-all duration-300 shadow-xl">
+              <IconUpload />
+            </div>
+            <h2 className="font-semibold text-2xl mb-2">Ajouter une observation</h2>
+            <p className="text-gray-500 text-sm">Déposez votre photo ici ou cliquez pour parcourir</p>
+            <p className="text-gray-600 text-xs mt-4">JPG, PNG supportés.</p>
+            
+            <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleChange} />
+          </div>
+        </div>
+      );
+    }
+
+    function LoadingScreen({ image }) {
+      return (
+        <div className="flex items-center justify-center h-full pt-20 animate-in fade-in duration-300">
+          <div className="relative w-full max-w-3xl aspect-[16/9] rounded-[32px] overflow-hidden shadow-2xl border border-[#333333]">
+            <img src={image} className="w-full h-full object-cover opacity-30 blur-sm scale-105" />
+            <div className="absolute inset-0 bg-[#111111]/70 flex flex-col items-center justify-center z-10 backdrop-blur-sm">
+              <IconLoader2 className="animate-spin text-[#FBBF24] mb-6" />
+              <h3 className="text-2xl font-light text-white tracking-wide">Analyse en cours...</h3>
+              <p className="text-gray-400 mt-3 text-sm">Le Copilote extrait les informations biométriques.</p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function DetailsScreen({ image }) {
+      const [selectedOrca, setSelectedOrca] = useState(null);
+
+      const suggestions = [
+        { id: 'T109B', code: 'EO-1092', match: 92, group: 'Pod T', sex: 'Femelle', year: '1999', ecotype: 'Transitoire A', img: 'https://images.unsplash.com/photo-1550761611-eec5401dca42?auto=format&fit=crop&q=80&w=150&h=150' },
+        { id: 'Neptuno', code: 'EO-0005', match: 71, group: 'Pod N', sex: 'Mâle', year: '2005', ecotype: 'Résidente', img: 'https://images.unsplash.com/photo-1605051649176-02e08c49cc8b?auto=format&fit=crop&q=80&w=150&h=150' },
+        { id: 'Llen', code: 'EO-0208', match: 43, group: 'Pod L', sex: 'Femelle', year: '2012', ecotype: 'Transitoire A', img: 'https://images.unsplash.com/photo-1570494488924-4f016fd8b532?auto=format&fit=crop&q=80&w=150&h=150' }
+      ];
+
+      return (
+        <div className="animate-in slide-in-from-bottom-8 fade-in duration-700 pb-20">
+          
+          {selectedOrca && (
+             <OrcaDetailsModal orca={selectedOrca} onClose={() => setSelectedOrca(null)} currentImage={image} />
+          )}
+
+          <header className="flex justify-between items-end mb-8 border-b border-[#222222] pb-6">
+            <div>
+              <p className="text-[#FBBF24] text-sm mb-1 uppercase tracking-wider font-semibold">Brouillon</p>
+              <h1 className="text-4xl font-light">Détails de l'observation</h1>
+            </div>
+            <button className="bg-white text-black px-6 py-3 rounded-xl font-bold shadow-lg hover:bg-gray-200 hover:scale-105 transition-all">
+              Publier l'observation
+            </button>
+          </header>
+
+          <div className="flex flex-col lg:flex-row gap-8 items-start">
+            
+            {/* LEFT PANEL */}
+            <div className="flex-1 space-y-8 w-full">
+              <div className="relative group rounded-[24px] overflow-hidden border border-[#333333] shadow-2xl bg-[#1A1A1A]">
+                <img src={image} className="w-full aspect-[21/9] object-cover" alt="Observation" />
+                <button className="absolute top-4 right-4 bg-[#111111]/80 backdrop-blur-md text-white p-2 text-sm rounded-lg flex items-center gap-2 hover:bg-[#FBBF24] hover:text-black transition-colors">
+                  <IconEdit /> Recadrer
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div className="bg-[#1A1A1A] rounded-[24px] border border-[#333333] p-6 shadow-md">
+                  <h3 className="text-xl font-semibold mb-6 flex items-center gap-3">
+                    <IconMapPin className="text-gray-400"/> Où était-ce ?
+                  </h3>
+                  
+                  {/* Real Leaflet Map for interactive input */}
+                  <div className="h-40 bg-[#111111] rounded-xl mb-5 flex items-center justify-center border border-[#333333] relative overflow-hidden group cursor-crosshair">
+                    <InputLocationMap defaultPos={[-42.76, -65.03]} />
+                    <div className="absolute bottom-2 left-2 z-[400] bg-[#111111]/80 px-2 py-1 rounded text-xs font-mono text-gray-300">Lat: -42.76, Lng: -65.03</div>
+                  </div>
+                  
+                  <div className="space-y-4">
+                    <div>
+                      <label className="text-xs text-gray-500 uppercase tracking-wide font-medium">Nom du lieu</label>
+                      <input type="text" className="w-full bg-[#111111] border border-[#333333] rounded-lg p-3 text-sm mt-1 text-white" defaultValue="Punta Norte" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-[#1A1A1A] rounded-[24px] border border-[#333333] p-6 shadow-md">
+                  <h3 className="text-xl font-semibold mb-6 flex items-center gap-3">
+                    <IconCloud className="text-gray-400"/> Quand & Comment ?
+                  </h3>
+                  <div className="space-y-5">
+                    <div className="flex gap-4">
+                      <div className="flex-1">
+                        <label className="text-xs text-gray-500 uppercase tracking-wide font-medium flex items-center gap-1"><IconCalendar className="w-3 h-3"/> Date</label>
+                        <input type="date" className="w-full bg-[#111111] border border-[#333333] rounded-lg p-3 text-sm mt-1 text-gray-300" />
+                      </div>
+                      <div className="flex-1">
+                        <label className="text-xs text-gray-500 uppercase tracking-wide font-medium">Heure</label>
+                        <input type="time" className="w-full bg-[#111111] border border-[#333333] rounded-lg p-3 text-sm mt-1 text-gray-300" />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-500 uppercase tracking-wide font-medium">État de la mer</label>
+                      <select className="w-full bg-[#111111] border border-[#333333] rounded-lg p-3 text-sm mt-1 text-gray-300 appearance-none">
+                        <option>Calme (0-1 Beaufort)</option>
+                        <option>Agitée (2-3 Beaufort)</option>
+                        <option>Houleuse (4+ Beaufort)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-500 uppercase tracking-wide font-medium">Notes additionnelles</label>
+                      <textarea rows="3" placeholder="Description du comportement..." className="w-full bg-[#111111] border border-[#333333] rounded-lg p-3 text-sm mt-1 text-white resize-none"></textarea>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT PANEL: AI Copilot */}
+            <div className="w-full lg:w-[380px] shrink-0 sticky top-10">
+              <div className="bg-[#1A1A1A] rounded-[24px] border border-[#FBBF24]/20 p-6 flex flex-col gap-6 relative overflow-hidden shadow-[0_0_40px_rgba(251,191,36,0.05)]">
+                <div className="absolute top-0 right-0 w-48 h-48 bg-[#FBBF24]/5 blur-[60px] rounded-full pointer-events-none"></div>
+                
+                <h3 className="text-xl font-semibold text-white flex items-center gap-2 relative z-10">
+                  <IconSparkles className="text-[#FBBF24]"/> Copilote
+                </h3>
+
+                <div className="relative z-10">
+                  <p className="text-xs text-gray-400 uppercase tracking-widest mb-3 font-semibold">Analyse visuelle</p>
+                  <div className="flex gap-3 mb-4">
+                    <div className="flex-1 bg-[#222222] rounded-xl p-2 border border-[#333333] relative">
+                      <div className="w-full h-16 rounded-md mb-2 overflow-hidden opacity-80 mix-blend-screen">
+                        <img src={image} className="w-full h-full object-cover scale-150 origin-top" />
+                      </div>
+                      <p className="text-xs text-center text-gray-300 font-medium">Dorsale <IconCheckCircle className="w-3 h-3 inline text-green-400 ml-1"/></p>
+                    </div>
+                    <div className="flex-1 bg-[#222222] rounded-xl p-2 border border-[#333333] relative">
+                      <div className="w-full h-16 rounded-md mb-2 overflow-hidden opacity-80 mix-blend-screen">
+                        <img src={image} className="w-full h-full object-cover scale-[2] origin-bottom-left" />
+                      </div>
+                      <p className="text-xs text-center text-gray-300 font-medium">Tache <IconCheckCircle className="w-3 h-3 inline text-green-400 ml-1"/></p>
+                    </div>
+                  </div>
+                  <div className="bg-[#222222] rounded-xl p-3 border border-[#333333] flex justify-between items-center">
+                    <span className="text-sm text-gray-400">Classification</span>
+                    <span className="text-sm font-bold text-[#FBBF24] bg-[#FBBF24]/10 px-2 py-1 rounded">Type A (Transitoire)</span>
+                  </div>
+                </div>
+
+                <hr className="border-[#333333]" />
+
+                <div className="relative z-10">
+                  <div className="flex justify-between items-end mb-3">
+                    <p className="text-xs text-gray-400 uppercase tracking-widest font-semibold">Suggestions</p>
+                    <span className="text-xs text-gray-500 hover:text-white cursor-pointer transition">Cliquez pour détails</span>
+                  </div>
+                  
+                  <div className="space-y-3">
+                    {suggestions.map((orca, i) => (
+                      <div key={orca.id} onClick={() => setSelectedOrca(orca)} className={`bg-[#111111] rounded-xl p-2 pr-3 flex items-center gap-3 border transition cursor-pointer group hover:bg-[#222222] ${i === 0 ? 'border-[#FBBF24]/40 hover:border-[#FBBF24]' : 'border-[#333333] hover:border-gray-500'}`}>
+                        <img src={orca.img} className="w-12 h-12 rounded-lg object-cover" />
+                        <div className="flex-1">
+                          <h4 className="text-white font-bold text-sm">{orca.id}</h4>
+                          <span className="text-gray-500 text-xs">{orca.code}</span>
+                        </div>
+                        <div className="flex flex-col items-end mr-2">
+                          <span className="text-lg font-light text-white leading-none mb-1">{orca.match}%</span>
+                          <div className="w-10 h-1 bg-[#333333] rounded-full overflow-hidden">
+                            <div className="h-full bg-white rounded-full" style={{width: `${orca.match}%`}}></div>
+                          </div>
+                        </div>
+                        <div className="ml-1 opacity-50 group-hover:opacity-100 transition-opacity">
+                          <div className="w-6 h-6 rounded-full bg-[#333333] group-hover:bg-[#FBBF24] group-hover:text-black flex items-center justify-center transition-colors">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      );
+    }
+
+    // --- Modal Component: Orca Details with Genuine Map ---
+    function OrcaDetailsModal({ orca, onClose, currentImage }) {
+      
+      const history = [
+        { id: 1, date: "Aujourd'hui", location: "Observations actuelles", photos: "1 (En cours)", status: "active", images: [currentImage] },
+        { id: 2, date: "12 Mars 2026", location: "Punta Norte", photos: "3", observer: "M. Liberman", status: "past", images: ["https://images.unsplash.com/photo-1550761611-eec5401dca42?w=200&q=80", "https://images.unsplash.com/photo-1605051649176-02e08c49cc8b?w=200&q=80", "https://images.unsplash.com/photo-1570494488924-4f016fd8b532?w=200&q=80"] },
+        { id: 3, date: "28 Fév 2026", location: "Golfo San José", photos: "1", observer: "E. Montés", status: "past", images: ["https://images.unsplash.com/photo-1605051649176-02e08c49cc8b?w=200&q=80"] },
+        { id: 4, date: "05 Nov 2025", location: "Punta Pardelas", photos: "2", observer: "J. Bermudez", status: "past", images: ["https://images.unsplash.com/photo-1570494488924-4f016fd8b532?w=200&q=80", "https://images.unsplash.com/photo-1550761611-eec5401dca42?w=200&q=80"] }
+      ];
+
+      // Track the selected history item internally in the modal, starts active at 0. Null means none selected.
+      const [activeIndex, setActiveIndex] = useState(0);
+      const [fullscreenImg, setFullscreenImg] = useState(null);
+
+      const handleToggle = (idx) => {
+        setActiveIndex(prev => prev === idx ? null : idx);
+      };
+
+      return (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-[#000000]/80 backdrop-blur-sm" onClick={onClose}></div>
+          
+          <div className="relative w-full max-w-5xl bg-[#1A1A1A] rounded-[24px] border border-[#333333] shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 fade-in duration-300 max-h-[95vh]">
+            
+            <div className="flex items-center justify-between p-6 border-b border-[#222222] bg-[#1A1A1A] z-20">
+               <div className="flex items-center gap-4">
+                   <img src={orca.img} className="w-16 h-16 rounded-2xl object-cover border border-[#333333]" />
+                   <div>
+                      <h2 className="text-3xl font-light text-white flex items-center gap-3">
+                         {orca.id} 
+                         <span className="bg-[#FBBF24]/10 text-[#FBBF24] font-bold text-[11px] px-2 py-1 rounded border border-[#FBBF24]/20 uppercase tracking-wide">{orca.match}% MATCHER</span>
+                      </h2>
+                      <span className="text-gray-400 font-mono text-xs tracking-wide">{orca.code}</span>
+                   </div>
+               </div>
+               <div className="flex items-center gap-4">
+                   <button className="bg-white text-black px-6 py-2.5 rounded-xl font-bold hover:bg-gray-200 transition shadow-lg flex items-center gap-2">
+                      <IconCheckCircle className="w-4 h-4"/> Lier à mon obs.
+                   </button>
+                   <button onClick={onClose} className="p-2 border border-[#333333] bg-[#222222] rounded-xl text-gray-400 hover:text-white hover:border-gray-500 transition"><IconX /></button>
+               </div>
+            </div>
+
+            <div className="p-6 flex flex-col md:flex-row gap-6 overflow-y-auto bg-[#111111]">
+               
+               <div className="flex-[2] flex flex-col gap-6">
+                  
+                  {/* Interactive Cards */}
+                  <div className="grid grid-cols-4 gap-4">
+                     <div className="bg-[#1A1A1A] border border-[#222222] rounded-xl p-4 cursor-pointer hover:bg-[#222] hover:border-[#FBBF24]/50 hover:-translate-y-1 transition-all group shadow-sm">
+                        <span className="text-[10px] text-gray-500 group-hover:text-[#FBBF24] uppercase tracking-widest block mb-1 transition-colors font-medium">Sexe</span>
+                        <span className="text-base font-semibold">{orca.sex}</span>
+                     </div>
+                     <div className="bg-[#1A1A1A] border border-[#222222] rounded-xl p-4 cursor-pointer hover:bg-[#222] hover:border-[#FBBF24]/50 hover:-translate-y-1 transition-all group shadow-sm">
+                        <span className="text-[10px] text-gray-500 group-hover:text-[#FBBF24] uppercase tracking-widest block mb-1 transition-colors font-medium">Âge estimé</span>
+                        <span className="text-base font-semibold">{orca.year}</span>
+                     </div>
+                     <div className="bg-[#1A1A1A] border border-[#222222] rounded-xl p-4 cursor-pointer hover:bg-[#222] hover:border-[#FBBF24]/50 hover:-translate-y-1 transition-all group shadow-sm">
+                        <span className="text-[10px] text-gray-500 group-hover:text-[#FBBF24] uppercase tracking-widest block mb-1 transition-colors font-medium">Cote (Écotype)</span>
+                        <span className="text-base font-semibold">{orca.ecotype}</span>
+                     </div>
+                     <div className="bg-[#1A1A1A] border border-[#222222] rounded-xl p-4 cursor-pointer hover:bg-[#222] hover:border-[#FBBF24]/50 hover:-translate-y-1 transition-all group shadow-sm">
+                        <span className="text-[10px] text-gray-500 group-hover:text-[#FBBF24] uppercase tracking-widest block mb-1 transition-colors font-medium">Total Photos</span>
+                        <span className="text-base font-semibold flex items-center gap-1"><IconEye className="w-4 h-4 text-gray-400 group-hover:text-[#FBBF24] transition-colors"/> 142</span>
+                     </div>
+                  </div>
+
+                  {/* Real Tracking Map */}
+                  <div className="flex-1 bg-[#1A1A1A] border border-[#333333] rounded-[20px] overflow-hidden relative min-h-[350px] shadow-lg">
+                     <InteractiveTrackingMap 
+                        history={history} 
+                        activeLocationIdx={activeIndex} 
+                        onMarkerSelected={(idx) => setActiveIndex(idx)} 
+                     />
+                  </div>
+               </div>
+
+               <div className="w-[320px] bg-[#1A1A1A] rounded-[20px] border border-[#222222] p-5 shrink-0 flex flex-col shadow-lg">
+                  <h3 className="text-sm font-bold text-white mb-6 uppercase tracking-widest flex items-center gap-3 border-b border-[#333333] pb-4">
+                    <IconCalendar className="w-4 h-4 text-[#FBBF24]"/>
+                    Historique de position
+                  </h3>
+                  
+                  <div className="flex-1 overflow-y-auto">
+                     <div className="relative border-l-2 border-[#333333] ml-3 mr-2 space-y-7 pb-4">
+                        {history.map((item, idx) => {
+                           const isActive = activeIndex === idx;
+                           return (
+                           <div 
+                              key={item.id} 
+                              className={`pl-6 relative transition-all duration-300 ${isActive ? 'scale-[1.02]' : 'opacity-60 hover:opacity-100'}`}
+                           >
+                              {/* Colored dot on the line */}
+                              <div className={`absolute w-4 h-4 rounded-full -left-[9px] top-0 border-4 border-[#1A1A1A] transition-colors duration-500 bg-[#FBBF24] ${isActive ? 'shadow-[0_0_15px_rgba(251,191,36,0.8)] scale-110' : 'brightness-50'}`}></div>
+                              
+                              <p className={`text-[10px] uppercase tracking-wider font-bold mb-1 transition-colors duration-300 ${isActive ? 'text-[#FBBF24]' : 'text-gray-500'}`}>{item.date}</p>
+                              
+                              <div 
+                                onClick={() => handleToggle(idx)}
+                                className={`p-3 rounded-xl border transition-all duration-300 cursor-pointer ${isActive ? 'bg-[#111] border-[#FBBF24]/60 shadow-[0_0_15px_rgba(251,191,36,0.1)]' : 'bg-[#111] border-[#222] hover:border-[#333]'}`}>
+                                <p className="text-sm font-semibold text-white">{item.location}</p>
+                                <p className="text-xs text-gray-400 mt-1.5 flex items-center justify-between">
+                                  <span>{item.photos} {item.photos.includes("photo") ? "" : "photos"}</span>
+                                  {item.observer && <span className="truncate max-w-[100px] text-right">{item.observer}</span>}
+                                </p>
+
+                                {/* Unfolding accordion containing the picture thumbnails */}
+                                {isActive && item.images && (
+                                   <div className="mt-3 pt-3 border-t border-[#222] grid grid-cols-3 gap-2 animate-in slide-in-from-top-2 duration-200">
+                                      {item.images.map((imgUrl, imgIdx) => (
+                                          <div 
+                                            key={imgIdx} 
+                                            onClick={(e) => { e.stopPropagation(); setFullscreenImg(imgUrl); }} 
+                                            className="aspect-square rounded-lg overflow-hidden bg-[#222] border border-[#333] hover:border-[#FBBF24] transition-colors shadow-sm"
+                                          >
+                                            <img src={imgUrl} className="w-full h-full object-cover hover:scale-110 transition-transform duration-300" />
+                                          </div>
+                                      ))}
+                                   </div>
+                                )}
+
+                              </div>
+                           </div>
+                           );
+                        })}
+                     </div>
+                  </div>
+               </div>
+
+            </div>
+          </div>
+
+          {/* Fullscreen Image Overlay */}
+          {fullscreenImg && (
+            <div className="fixed inset-0 z-[10000] bg-black/95 flex items-center justify-center animate-in fade-in zoom-in-95 backdrop-blur-sm" onClick={() => setFullscreenImg(null)}>
+               <button 
+                 className="absolute top-6 right-6 text-white hover:text-[#FBBF24] bg-[#222] p-3 rounded-full transition-colors border border-[#333] shadow-lg" 
+                 onClick={() => setFullscreenImg(null)}
+               >
+                 <IconX />
+               </button>
+               <img src={fullscreenImg} className="max-w-[90vw] max-h-[90vh] object-contain rounded-xl shadow-2xl border border-[#333]" />
+            </div>
+          )}
+
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<OrcaExplorerLayout />);
+  </script>
+</body>
+</html>
